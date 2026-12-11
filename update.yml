@@ -1,0 +1,29 @@
+name: Update prop data
+
+on:
+  schedule:
+    - cron: "17 10 * * *"   # ~5 AM New York, after last night's games
+    - cron: "43 22 * * *"   # ~5:45 PM New York, catches afternoon soccer + NFL
+  workflow_dispatch:         # lets you press "Run workflow" any time
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pull game logs from the league feeds
+        run: python fetch_data.py
+      - name: Save the new data
+        run: |
+          git config user.name "prop-board-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data cache
+          git diff --cached --quiet || git commit -m "Update data $(date -u +%F)"
+          git push

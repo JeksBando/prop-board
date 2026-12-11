@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prop board</title>
+<meta name="claude:search" content="A player prop research board for NBA, NHL, NFL and soccer. It ranks players by how consistently they clear stat lines, shows top locks, last 5/10/15/season hit rates, alt-line ladders, home and away splits, and a saved picks list. Sleek dark-and-light interface with glowing green game-by-game bar charts, like a sportsbook analytics app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a pro analytics terminal, calm and quick to read.
+   IDEA: a sportsbook trading screen: green means it cleared, the line is a laser across the bars.
+   PICTURE: Top locks strip of glowing bar cards, then every player as a bar strip.
+   COLOUR and TYPE: white or deep green-black, signal green for hits only; Space Grotesk numbers, Inter text.
+   LAYOUT: sticky sport bar, locks, controls, list; details open in place. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f5,#05100b);--pn:light-dark(#fff,#0b1912);--pn2:light-dark(#eef3f0,#10231a);--ink:light-dark(#0b0b10,#e6f5ec);--mut:light-dark(#5a6760,#8ca596);--ln:light-dark(#dfe7e2,#1b3226);--ac:light-dark(#00a862,#22e08f);--acs:light-dark(#e3f7ec,rgba(34,224,143,.13));--miss:light-dark(#cdd7d1,#263c30);--bad:light-dark(#d4372c,#ff6b5e);--mid:light-dark(#b27b00,#f2c14e);--glow:light-dark(none,0 0 14px rgba(34,224,143,.35))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px)}
+.num,h1,h2,.big b{font-family:"Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hdw{position:relative}.hdw::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(var(--ln) 1px,transparent 1px),linear-gradient(90deg,var(--ln) 1px,transparent 1px);background-size:32px 32px;-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 30%,transparent)}
+.hd-in{padding:36px max(4vw,16px) 6px;position:relative}
+.brand{display:flex;align-items:center;gap:10px;font:700 13px/1 "Space Grotesk",Inter,system-ui,sans-serif;color:var(--ac);margin-bottom:10px}
+.brand i{width:9px;height:9px;border-radius:50%;background:var(--ac);box-shadow:var(--glow)}
+h1{font-size:clamp(32px,6.5vw,50px);line-height:1.05;margin:0 0 8px;font-weight:700;letter-spacing:-.03em;text-wrap:balance}
+.meta{color:var(--mut);font-size:14px;margin:0}
+.demo{margin-top:12px;border:1px solid var(--ln);background:var(--pn);border-radius:12px;padding:10px 14px;font-size:14px}
+</style>
+<div class="hdw"><header class="wrap hd-in">
+  <div class="brand"><i></i>Live stats board</div>
+  <h1>Prop board</h1>
+  <p class="meta" id="meta">Loading the latest game logs…</p>
+  <div class="demo hide" id="demo"></div>
+</header></div>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--ln);margin-top:16px}
+.tabs{display:flex;gap:6px;padding:10px 0;overflow-x:auto;scrollbar-width:none}
+.tab{flex:none;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--ln);background:var(--pn);font:600 15px "Space Grotesk",Inter,system-ui,sans-serif;white-space:nowrap}
+.tab[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#04150d;box-shadow:var(--glow)}
+.tab .ct{display:inline-block;margin-left:6px;font-size:12px;padding:1px 7px;border-radius:99px;background:var(--pn2);color:var(--ink)}
+</style>
+<nav class="bar"><div class="wrap tabs" id="tabs">
+  <button class="tab" data-s="nba">NBA</button><button class="tab" data-s="nhl">NHL</button><button class="tab" data-s="nfl">NFL</button><button class="tab" data-s="soccer">Soccer</button>
+  <button class="tab" data-s="saved">★ Saved <span class="ct" id="savedCt">0</span></button>
+</div></nav>
+
+<style>
+.sec{padding:22px 0 6px}
+.sh{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:12px}
+h2{font-size:22px;margin:0;font-weight:700;letter-spacing:-.01em}
+.sh p{margin:2px 0 0;color:var(--mut);font-size:14px}
+.arw{display:flex;gap:6px}.arw button{width:44px;height:44px;border-radius:50%;border:1px solid var(--ln);background:var(--pn);font-size:18px}
+.locks{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;scrollbar-width:thin}
+.lk{flex:0 0 min(250px,78vw);scroll-snap-align:start;background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:14px;text-align:left;display:flex;flex-direction:column;gap:6px}
+.lk:hover{border-color:var(--ac)}
+.lk .nm{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk .tm{font-size:13px;color:var(--mut)}
+.lk .ln1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lk .ln1 b{font:700 22px "Space Grotesk",Inter,system-ui,sans-serif;color:var(--ac)}.lk .ln1 span{font-size:13px;color:var(--mut);white-space:nowrap}
+.lk .bars{height:40px}
+.skel{color:var(--mut);font-size:14px;padding:18px 0}
+</style>
+<section class="wrap sec" id="locksSec">
+  <div class="sh"><div><h2>Top locks</h2><p id="locksSub">Most reliable lines over the last 10 games</p></div>
+  <div class="arw"><button id="lkPrev" aria-label="Previous">‹</button><button id="lkNext" aria-label="Next">›</button></div></div>
+  <div class="locks" id="locks"><div class="skel">Crunching every player and stat…</div></div>
+</section>
+
+<style>
+.ctl{background:var(--pn);border:1px solid var(--ln);border-radius:18px;padding:14px;display:grid;gap:12px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--ln);background:var(--pn2);font:600 14px "Space Grotesk",Inter,system-ui,sans-serif;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cg{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 12px;align-items:end}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px}
+select,input{width:100%;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--ln);background:var(--pn2);border-radius:12px}
+.seg{display:flex;background:var(--pn2);border:1px solid var(--ln);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:38px;border:0;border-radius:9px;background:none;font-weight:600;font-size:14px;padding:0 6px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--pn);color:var(--ink);box-shadow:0 0 0 1px var(--ac) inset}
+details.more summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--mut);min-height:32px;display:flex;align-items:center}
+details.more[open] summary{margin-bottom:10px}
+.tg{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}.tg input{width:20px;min-height:20px;accent-color:var(--ac)}
+</style>
+<section class="wrap sec" id="ctlSec">
+  <div class="sh"><div><h2 id="statTitle">Stat</h2><p id="cnt"></p></div></div>
+  <div class="ctl">
+    <div class="chips" id="stats" role="group" aria-label="Stat"></div>
+    <div class="cg">
+      <div><label>Mode</label><div class="seg" id="mode"><button data-v="auto">Consistent</button><button data-v="line">My line</button></div></div>
+      <div id="lineBox"><label for="line">Line</label><input id="line" type="number" inputmode="decimal" step="0.5" placeholder="e.g. 24.5"></div>
+      <div id="sideBox"><label>Side</label><div class="seg" id="side"><button data-v="over">Over</button><button data-v="under">Under</button></div></div>
+      <div><label>Last games</label><div class="seg" id="win"><button data-v="5">L5</button><button data-v="10">L10</button><button data-v="15">L15</button><button data-v="0">All</button></div></div>
+      <div><label for="q">Search</label><input id="q" type="search" placeholder="Player or team"></div>
+    </div>
+    <details class="more"><summary>More filters</summary>
+      <div class="cg">
+        <div id="tgtBox"><label for="tgt">Hit rate target</label><select id="tgt"><option value="0.7">70%</option><option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option></select></div>
+        <div><label for="sort">Sort by</label><select id="sort"><option value="score">Best match</option><option value="hit">Hit rate</option><option value="avg">Average</option><option value="streak">Current streak</option><option value="trend">Hottest (L5 vs season)</option></select></div>
+        <div><label for="pos">Position</label><select id="pos"></select></div>
+        <div id="lgBox"><label for="lg">League</label><select id="lg"></select></div>
+        <div><label class="tg"><input type="checkbox" id="act"> Hide players who haven't played lately</label></div>
+      </div>
+    </details>
+  </div>
+</section>
+
+<style>
+.list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.row{background:var(--pn);border:1px solid var(--ln);border-radius:16px;overflow:hidden}
+.row.open{border-color:var(--ac)}
+.rb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;width:100%;text-align:left;background:none;border:0;padding:14px}
+.who .nm{font-weight:600;font-size:17px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who .tm{color:var(--mut);font-size:13px}
+.up{color:var(--ac);font-weight:600}.dn{color:var(--bad);font-weight:600}.out{color:var(--mid);font-weight:600}
+.big{text-align:right;white-space:nowrap}.big b{font-size:28px;line-height:1;font-weight:700}.big small{display:block;font-size:13px;color:var(--mut)}
+.big.g b{color:var(--ac);text-shadow:var(--glow)}
+.hr{grid-column:1/3;display:flex;gap:6px;flex-wrap:wrap}
+.hr span{font:600 12px "Space Grotesk",Inter,system-ui,sans-serif;padding:4px 9px;border-radius:99px;background:var(--pn2);color:var(--mut);white-space:nowrap}
+.hr span.a{background:var(--acs);color:var(--ac)}.hr span.m{color:var(--mid)}
+.bars{grid-column:1/3;display:flex;align-items:flex-end;gap:3px;height:44px;position:relative}
+.bars i{flex:1;max-width:26px;min-height:3px;border-radius:3px 3px 0 0;background:var(--miss);transform-origin:bottom;animation:grow .45s ease-out}
+.bars i.h{background:var(--ac);box-shadow:var(--glow)}
+.lz{position:absolute;left:0;right:0;border-top:1.5px dashed var(--bad);pointer-events:none}
+@keyframes grow{from{transform:scaleY(0)}}
+.morebtn{min-height:44px;margin:16px 0;padding:0 22px;border-radius:999px;border:1px solid var(--ac);background:none;color:var(--ac);font-weight:600}
+.empty{padding:32px 16px;color:var(--mut);background:var(--pn);border:1px dashed var(--ln);border-radius:16px;list-style:none}
+</style>
+<main class="wrap sec" id="mainSec">
+  <ol class="list" id="list"></ol>
+  <button class="morebtn hide" id="more">Show more</button>
+</main>
+
+<style>
+.det{border-top:1px solid var(--ln);padding:14px;display:grid;gap:18px}
+.det h3{margin:0 0 8px;font:600 14px "Space Grotesk",Inter,system-ui,sans-serif;color:var(--mut)}
+.chart{position:relative;display:flex;align-items:flex-end;gap:4px;height:170px;padding-top:18px}
+.col{flex:1;max-width:44px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.col i{width:100%;border-radius:4px 4px 0 0;background:var(--miss);transform-origin:bottom;animation:grow .45s ease-out}.col i.h{background:var(--ac);box-shadow:var(--glow)}
+.col b{font:600 11px "Space Grotesk",Inter,system-ui,sans-serif}.col small{font-size:10px;color:var(--mut);white-space:nowrap;height:14px}
+.chart .lz span{position:absolute;right:0;top:-18px;font:600 11px "Space Grotesk",Inter,system-ui,sans-serif;color:var(--bad);background:var(--pn);padding:0 4px}
+.chart .lz{bottom:calc(17px + (100% - 35px) * var(--y))}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px}
+.kv div{background:var(--pn2);border-radius:12px;padding:8px 10px}.kv span{display:block;font-size:12px;color:var(--mut)}.kv b{font:700 18px "Space Grotesk",Inter,system-ui,sans-serif}
+.lad{display:grid;gap:6px}
+.lr{display:grid;grid-template-columns:4.6em minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;font-size:13px}
+.lr.cur{font-weight:700}
+.meter{position:relative;height:22px;border-radius:7px;background:var(--pn2);overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--acs);border-right:2px solid var(--ac)}
+.meter span{position:relative;padding-left:8px;line-height:22px;font:600 12px "Space Grotesk",Inter,system-ui,sans-serif}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.act{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--ln);background:var(--pn2);font-weight:600}
+.act.on{border-color:var(--ac);color:var(--ac)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:7px 8px;border-bottom:1px solid var(--ln);text-align:left;white-space:nowrap}th{font-size:12px;color:var(--mut);font-weight:500}
+td.n,th.n{text-align:right;font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.ok{color:var(--ac);font-weight:700}
+.dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px}
+</style>
+
+<style>
+.sv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:14px}
+.sv .x{width:44px;height:44px;border-radius:50%;border:1px solid var(--ln);background:var(--pn2);font-size:18px}
+</style>
+<section class="wrap sec hide" id="savedSec">
+  <div class="sh"><div><h2>Saved picks</h2><p>Your saved lines, rechecked against the newest games every time you open this.</p></div></div>
+  <div class="list" id="savedList"></div>
+  <div class="acts" style="margin-top:14px"><button class="act" id="copyAll">Copy all picks</button></div>
+</section>
+
+<style>
+footer{margin-top:40px;border-top:1px solid var(--ln);padding:28px 0 48px;font-size:14px;color:var(--mut)}
+footer h2{font-size:17px;color:var(--ink);margin:0 0 8px}footer p{max-width:72ch;margin:0 0 10px}footer a{color:var(--ink)}
+</style>
+<footer><div class="wrap">
+  <h2>How it works</h2>
+  <p><b>Top locks</b> (top 24) checks every player on every stat over the last 10 games and keeps each player's single most reliable line (cleared in at least 8 of 10, with the least game-to-game swing). Players who haven't played lately are left out.</p>
+  <p><b>Most consistent</b> scores each player 0–100: 100 minus the spread as a % of their average. The line shown is the highest half-point line they cleared in your target share of games. <b>My line</b> ranks players by how often they beat the number you type. L5 / L10 / L15 / Season chips show the same line's hit rate over each stretch. ▲ / ▼ means their last 5 games are running at least 15% above or below their season average.</p>
+  <p>Data: <a href="https://www.nba.com/stats">NBA.com</a>, <a href="https://www.nhl.com/stats">NHL.com</a>, NFL game data via <a href="https://github.com/nflverse">nflverse</a>, soccer box scores via <a href="https://www.espn.com/soccer/">ESPN</a>. Past hit rates don't guarantee the next game; check injuries and minutes. If betting stops being fun: 1-877-8-HOPENY (call or text 467369).</p>
+</div></footer>
+
+<script>
+{
+const CFG={
+ nba:{def:"pts",skip:["min","tov"],min:{pts:8,reb:4,ast:3,fg3m:1,stl:.8,blk:.8,tov:1.5,min:15,fgm:3,fga:7,ftm:2,dd:.3,pra:15,pr:12,pa:12,ra:7,sb:1.5},
+  combos:[["pra","Pts + Reb + Ast",["pts","reb","ast"]],["pr","Pts + Reb",["pts","reb"]],["pa","Pts + Ast",["pts","ast"]],["ra","Reb + Ast",["reb","ast"]],["sb","Steals + Blocks",["stl","blk"]]],
+  order:["pts","reb","ast","pra","fg3m","pr","pa","ra","fgm","fga","ftm","stl","blk","sb","dd","tov","min"],
+  short:{pts:"PTS",reb:"REB",ast:"AST",pra:"PRA",fg3m:"3PM",pr:"P+R",pa:"P+A",ra:"R+A",stl:"STL",blk:"BLK",sb:"S+B",tov:"TOV",min:"MIN",fgm:"FGM",fga:"FGA",ftm:"FTM",dd:"Dbl-dbl"}},
+ nhl:{def:"sog",skip:["toi","ga","pim"],gOnly:["sv","ga"],min:{g:.3,a:.4,pts:.6,sog:2,hit:1.5,blk:1,pim:1,toi:12,sv:20,ga:1,sb:3,ppg:.15},
+  combos:[["sb","Shots + Blocks",["sog","blk"]]],order:["sog","pts","g","a","hit","blk","sb","ppg","sv","ga","toi","pim"],
+  short:{sog:"SOG",pts:"PTS",g:"Goals",a:"Assists",hit:"Hits",blk:"Blocks",sb:"SOG+BLK",sv:"Saves",ga:"GA",toi:"TOI",pim:"PIM",ppg:"PP goals"}},
+ nfl:{def:"rec_yds",skip:["int","att"],min:{pass_yds:150,pass_td:.8,cmp:12,att:20,int:.3,rush_yds:25,car:7,rush_td:.2,rec:2.5,rec_yds:25,tgt:3.5,rec_td:.2,rr:35,pr:170,td:.3,fp:8,ptd:1},
+  pos:{pass_yds:["QB"],pass_td:["QB"],cmp:["QB"],att:["QB"],int:["QB"],pr:["QB"],ptd:["QB"],rec:["RB","WR","TE","FB"],rec_yds:["RB","WR","TE","FB"],tgt:["RB","WR","TE","FB"],rec_td:["RB","WR","TE","FB"]},
+  combos:[["rr","Rush + Rec yards",["rush_yds","rec_yds"]],["pr","Pass + Rush yards",["pass_yds","rush_yds"]],["td","Anytime TD (rush + rec)",["rush_td","rec_td"]],["ptd","Pass + Rush TDs",["pass_td","rush_td"]]],
+  order:["pass_yds","cmp","att","pass_td","ptd","int","pr","rush_yds","car","rr","rec","rec_yds","tgt","td","rush_td","rec_td","fp"],
+  short:{pass_yds:"Pass yds",cmp:"Comp",att:"Att",pass_td:"Pass TD",int:"INT",pr:"Pass+Rush",rush_yds:"Rush yds",car:"Carries",rr:"Rush+Rec",rec:"Rec",rec_yds:"Rec yds",tgt:"Targets",td:"Any TD",rush_td:"Rush TD",rec_td:"Rec TD",ptd:"Pass+Rush TD",fp:"Fantasy"}},
+ soccer:{def:"sh",skip:[],gOnly:["sv"],min:{g:.2,a:.15,sh:1,sot:.5,fc:.8,sv:1.5,ga:.35},
+  combos:[["ga","Goals + Assists",["g","a"]]],order:["sh","sot","g","a","ga","fc","sv"],
+  short:{sh:"Shots",sot:"On target",g:"Goals",a:"Assists",ga:"G+A",fc:"Fouls",sv:"Saves"}}
+};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const fmt=x=>x==null||isNaN(x)?"–":Number.isInteger(+x)?String(+x):(+x).toFixed(1);
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const S=Object.assign({sport:"nba",view:"board",stat:{},mode:"auto",line:"",side:"over",win:"10",tgt:"0.8",lg:"",q:"",pos:"",sort:"score",act:true},LS.get("pb2",{}));
+let saved=LS.get("pb2saved",[]),shown=30,open=null,data={},defC={},lockC={},rowMap={};
+const isG=p=>p==="G"||p==="GK";
+const avg=v=>v.reduce((a,b)=>a+b,0)/v.length;
+const hitF=(x,l,s)=>s==="under"?x<l:x>l;
+const short=d=>/-W\d+$/.test(d)?d.slice(-3):d.slice(5).replace("-","/").replace(/^0/,"");
+
+async function load(sp){
+  if(data[sp]!==undefined)return data[sp];
+  if(window.__DEMO__)data[sp]=window.__DEMO__[sp]||null;
+  else try{const r=await fetch("data/"+sp+".json",{cache:"no-cache"});data[sp]=r.ok?await r.json():null}catch(e){data[sp]=null}
+  if(data[sp]){const ds=data[sp].players.map(p=>p.g[p.g.length-1][0]).sort();data[sp].maxD=ds[ds.length-1]}
+  return data[sp];
+}
+function defs(sp,d){
+  if(defC[sp])return defC[sp];
+  const c=CFG[sp],ix={},all={};d.stats.forEach((s,i)=>{ix[s.k]=i+2;all[s.k]={k:s.k,l:s.l,f:[s.k]}});
+  c.combos.forEach(([k,l,f])=>{if(f.every(x=>x in ix))all[k]={k,l,f}});
+  return defC[sp]=c.order.filter(k=>all[k]).map(k=>({...all[k],s:c.short[k]||k,ix:all[k].f.map(x=>ix[x]),min:c.min[k]??0,pos:c.pos?.[k],g:c.gOnly?.includes(k)}));
+}
+function series(p,st){if(!p._s)p._s={};return p._s[st.k]||(p._s[st.k]=p.g.map(r=>st.ix.reduce((a,i)=>a+(+r[i]||0),0)))}
+function stale(p,maxD){const l=p.g[p.g.length-1][0];if(!maxD)return false;if(l.includes("-W"))return(+maxD.split("W")[1])-(+l.split("W")[1])>2;return(Date.parse(maxD)-Date.parse(l))/864e5>12}
+function elig(p,st,sp){if(st.g?!isG(p.p):(isG(p.p)&&sp!=="nfl"))return false;return!(st.pos&&!st.pos.includes(p.p))}
+function an(p,st,o){
+  const all=series(p,st),w=+o.win,v=w?all.slice(-w):all,g=w?p.g.slice(-w):p.g,n=v.length;if(!n)return null;
+  const mean=avg(v),sd=Math.sqrt(avg(v.map(x=>(x-mean)**2)));let line=o.line,side=o.side||"over";
+  if(o.mode!=="line"){const s=[...v].sort((a,b)=>b-a);line=Math.floor(s[Math.ceil(+o.tgt*n)-1])-.5;side="over";if(line<.5||mean<st.min)return null}
+  const hits=v.filter(x=>hitF(x,line,side)).length,srt=[...v].sort((a,b)=>a-b),med=n%2?srt[(n-1)/2]:(srt[n/2-1]+srt[n/2])/2;
+  let streak=0;for(let i=all.length-1;i>=0&&hitF(all[i],line,side);i--)streak++;
+  const sm=avg(all),trend=sm>0?avg(all.slice(-5))/sm:1;
+  const chips=[5,10,15,0].map(x=>{const vv=x?all.slice(-x):all;return{x,h:vv.filter(y=>hitF(y,line,side)).length,n:vv.length}});
+  return{p,st,g,v,n,mean,sd,med,lo:srt[0],hi:srt[n-1],line,side,hits,rate:hits/n,cons:mean>0?Math.max(0,100*(1-sd/mean)):0,streak,trend,chips,all};
+}
+const trendTag=r=>r.trend>=1.15?'<span class="up"> ▲ hot</span>':r.trend<=.85?'<span class="dn"> ▼ cold</span>':"";
+const chipsH=r=>r.chips.map(c=>{const q=c.n?c.h/c.n:0;return`<span class="${q>=.8?"a":q>=.6?"m":""}">${c.x?"L"+c.x:"SZN"} ${c.h}/${c.n}</span>`}).join("");
+function barsH(r,cls){const v=r.v.slice(-15),mx=Math.max(...v,r.line,1);return`<span class="bars ${cls||""}" aria-hidden="true">${v.map(x=>`<i class="${hitF(x,r.line,r.side)?"h":""}" style="height:${Math.max(4,x/mx*100)}%"></i>`).join("")}<span class="lz" style="bottom:${r.line/mx*100}%"></span></span>`}
+const ou=r=>(r.side==="under"?"U ":"O ")+fmt(r.line);
+const key=r=>`${S.sport}|${r.p.id}|${r.st.k}|${r.line}|${r.side}`;
+
+function locks(sp,d){
+  const ck=sp+"|"+S.lg;if(lockC[ck])return lockC[ck];const best={},lgOn=Object.keys(d.leagues||{}).length&&S.lg;
+  for(const st of defs(sp,d)){if(CFG[sp].skip.includes(st.k))continue;
+    for(const p of d.players){if(p.g.length<6||!elig(p,st,sp)||stale(p,d.maxD)||(lgOn&&!(p.lg||[]).includes(S.lg)))continue;
+      const r=an(p,st,{win:10,mode:"auto",tgt:.8});if(!r||r.n<6)continue;r.sc=r.cons*r.rate;
+      if(!best[p.id]||r.sc>best[p.id].sc)best[p.id]=r}}
+  return lockC[ck]=Object.values(best).sort((a,b)=>b.sc-a.sc).slice(0,24);
+}
+
+function syncCtl(){
+  document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-pressed",S.view==="saved"?b.dataset.s==="saved":b.dataset.s===S.sport));
+  ["mode","side","win"].forEach(id=>$(id).querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===S[id])));
+  $("lineBox").classList.toggle("hide",S.mode!=="line");$("sideBox").classList.toggle("hide",S.mode!=="line");$("tgtBox").classList.toggle("hide",S.mode==="line");
+  $("tgt").value=S.tgt;$("line").value=S.line;$("q").value=S.q;$("sort").value=S.sort;$("act").checked=S.act;$("savedCt").textContent=saved.length;
+  const sv=S.view==="saved";["locksSec","ctlSec","mainSec"].forEach(i=>$(i).classList.toggle("hide",sv));$("savedSec").classList.toggle("hide",!sv);
+}
+async function render(){
+  syncCtl();if(S.view==="saved")return renderSaved();
+  const sp=S.sport,d=await load(sp);if(sp!==S.sport||S.view!=="board")return;
+  if(!d){$("meta").textContent="No "+sp.toUpperCase()+" data yet.";$("locks").innerHTML='<div class="skel">Nothing to rank yet.</div>';
+    $("list").innerHTML='<li class="empty">'+(window.__DEMO__?"This preview only carries NFL data. Once your own copy of the site is running (see the setup guide), every sport fills in automatically.":"This sport's data file hasn't been made yet. Run the updater (see the README), then refresh.")+"</li>";$("stats").innerHTML="";$("cnt").textContent="";$("more").classList.add("hide");return}
+  $("meta").textContent="Updated "+new Date(d.updated).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+" · "+d.players.length+" players · "+d.source;
+  const ds=defs(sp,d),cur=ds.find(s=>s.k===S.stat[sp])||ds.find(s=>s.k===CFG[sp].def)||ds[0];
+  $("stats").innerHTML=ds.map(s=>`<button class="chip" data-k="${esc(s.k)}" aria-pressed="${s.k===cur.k}">${esc(s.s)}</button>`).join("");
+  $("statTitle").textContent=cur.l;
+  const lgs=Object.entries(d.leagues||{});$("lgBox").classList.toggle("hide",!lgs.length);
+  if(lgs.length)$("lg").innerHTML='<option value="">All leagues</option>'+lgs.map(([k,l])=>`<option value="${esc(k)}"${k===S.lg?" selected":""}>${esc(l)}</option>`).join("");
+  const posL=[...new Set(d.players.map(p=>p.p).filter(Boolean))].sort();if(!posL.includes(S.pos))S.pos="";
+  $("pos").innerHTML='<option value="">All positions</option>'+posL.map(p=>`<option${p===S.pos?" selected":""}>${esc(p)}</option>`).join("");
+  rowMap={};
+  const lk=locks(sp,d);
+  $("locks").innerHTML=lk.length?lk.map((r,i)=>{rowMap["L"+i]=r;return`<button class="lk" data-lk="${i}"><span class="nm">${esc(r.p.n)}</span><span class="tm">${esc(r.p.t)} · ${esc(r.st.l)}${trendTag(r)}</span><span class="ln1"><b>${ou(r)}</b><span>${r.hits}/${r.n} L10 · ${Math.round(r.cons)} score</span></span>${barsH(r)}</button>`}).join(""):'<div class="skel">Not enough recent games yet.</div>';
+  const line=parseFloat(S.line),q=S.q.trim().toLowerCase(),minG=Math.min(+S.win||5,5);
+  if(S.mode==="line"&&isNaN(line)){$("list").innerHTML='<li class="empty">Type a line (for example 24.5) to see who clears it most often.</li>';$("cnt").textContent="";$("more").classList.add("hide");return}
+  const res=d.players.filter(p=>elig(p,cur,sp)&&p.g.length>=minG&&(!S.pos||p.p===S.pos)&&(!lgs.length||!S.lg||(p.lg||[]).includes(S.lg))&&(!S.act||!stale(p,d.maxD))&&(!q||p.n.toLowerCase().includes(q)||String(p.t).toLowerCase().includes(q)))
+    .map(p=>an(p,cur,{win:S.win,mode:S.mode,line,side:S.side,tgt:S.tgt})).filter(Boolean);
+  const kf={score:r=>S.mode==="line"?r.rate:r.cons,hit:r=>r.rate,avg:r=>S.mode==="line"&&S.side==="under"?-r.mean:r.mean,streak:r=>r.streak,trend:r=>r.trend}[S.sort]||(r=>r.cons);
+  res.sort((a,b)=>kf(b)-kf(a)||b.rate-a.rate||b.n-a.n);
+  $("cnt").textContent=res.length+" players · "+(S.mode==="line"?(S.side==="over"?"over ":"under ")+fmt(line):"ranked by consistency")+" · "+(+S.win?"last "+S.win+" games":"full season");
+  $("list").innerHTML=res.length?res.slice(0,shown).map((r,i)=>{const id="R"+i;rowMap[id]=r;const o=open===key(r);
+    return`<li class="row${o?" open":""}" data-id="${id}"><button class="rb" aria-expanded="${o}"><span class="who"><span class="nm">${i+1}. ${esc(r.p.n)}</span><span class="tm">${esc(r.p.t)}${r.p.p?" · "+esc(r.p.p):""} · avg ${fmt(+r.mean.toFixed(1))}${trendTag(r)}${stale(r.p,d.maxD)?' <span class="out">· inactive</span>':""}</span></span>
+    <span class="big${r.rate>=.8?" g":""}">${S.mode==="line"?`<b>${Math.round(r.rate*100)}%</b><small>${r.hits}/${r.n} ${ou(r)}</small>`:`<b>${Math.round(r.cons)}</b><small>${ou(r)} · ${r.hits}/${r.n}</small>`}</span>
+    <span class="hr">${chipsH(r)}</span>${barsH(r)}</button>${o?detail(r):""}</li>`}).join(""):'<li class="empty">No players match. Try a longer window, a lower target, or clear the search.</li>';
+  $("more").classList.toggle("hide",res.length<=shown);
+}
+function detail(r){
+  const v=r.all.slice(-15),g=r.p.g.slice(-15),mx=Math.max(...v,r.line,1);
+  const cols=v.map((x,j)=>`<div class="col"><b>${fmt(x)}</b><i class="${hitF(x,r.line,r.side)?"h":""}" style="height:calc((100% - 35px) * ${Math.max(.02,x/mx)})"></i><small>${esc(short(g[j][0]))}</small></div>`).join("");
+  const step=r.mean>=60?10:r.mean>=25?5:r.mean>=8?2:1,lines=[-2,-1,0,1,2,3].map(k=>r.line+k*step).filter(l=>l>=.5);
+  const lad=lines.map(l=>{const a=r.all.slice(-10),h1=a.filter(x=>hitF(x,l,r.side)).length,h2=r.all.filter(x=>hitF(x,l,r.side)).length;
+    return`<div class="lr${l===r.line?" cur":""}"><span class="num">${r.side==="under"?"U":"O"} ${fmt(l)}</span><span class="meter"><i style="width:${h1/a.length*100}%"></i><span>L10 ${h1}/${a.length}</span></span><span class="meter"><i style="width:${h2/r.all.length*100}%"></i><span>SZN ${h2}/${r.all.length}</span></span></div>`}).join("");
+  const hm=[],aw=[];r.p.g.forEach((x,i)=>(String(x[1]).startsWith("@")?aw:hm).push(r.all[i]));
+  const sp=hm.length&&aw.length?`<div><h3>Home / away</h3><div class="kv"><div><span>Home avg · ${hm.length} g</span><b>${avg(hm).toFixed(1)}</b></div><div><span>Home hit</span><b>${hm.filter(x=>hitF(x,r.line,r.side)).length}/${hm.length}</b></div><div><span>Away avg · ${aw.length} g</span><b>${avg(aw).toFixed(1)}</b></div><div><span>Away hit</span><b>${aw.filter(x=>hitF(x,r.line,r.side)).length}/${aw.length}</b></div></div></div>`:"";
+  const on=saved.some(s=>s.key===key(r));
+  const log=r.p.g.map((x,i)=>[x,r.all[i]]).slice(-20).reverse().map(([x,y])=>`<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td class="n">${fmt(y)}</td><td class="${hitF(y,r.line,r.side)?"ok":""}">${hitF(y,r.line,r.side)?"✓":"–"}</td></tr>`).join("");
+  return`<div class="det"><div><h3>Last ${v.length} games · line ${ou(r)}</h3><div class="chart">${cols}<span class="lz" style="--y:${r.line/mx}"><span>${ou(r)}</span></span></div></div>
+  <div class="kv"><div><span>Average</span><b>${r.mean.toFixed(1)}</b></div><div><span>Median</span><b>${fmt(r.med)}</b></div><div><span>Low – high</span><b>${fmt(r.lo)}–${fmt(r.hi)}</b></div><div><span>Swing (SD)</span><b>${r.sd.toFixed(1)}</b></div><div><span>Streak</span><b>${r.streak}</b></div><div><span>Last game</span><b>${esc(short(r.p.g[r.p.g.length-1][0]))}</b></div></div>
+  <div class="dg"><div><h3>Alt lines</h3><div class="lad">${lad}</div></div>${sp}</div>
+  <div class="acts"><button class="act${on?" on":""}" data-act="save">${on?"★ Saved":"☆ Save pick"}</button><button class="act" data-act="copy">Copy pick</button></div>
+  <div><h3>Game log</h3><div style="overflow-x:auto"><table><thead><tr><th>Game</th><th>Opp</th><th class="n">${esc(r.st.s)}</th><th>Hit</th></tr></thead><tbody>${log}</tbody></table></div></div></div>`;
+}
+const pickTxt=r=>`${r.p.n} ${ou(r)} ${r.st.l} — `+r.chips.map(c=>(c.x?"L"+c.x:"SZN")+" "+c.h+"/"+c.n).join(" · ");
+async function copy(txt,btn){try{await navigator.clipboard.writeText(txt);btn.textContent="Copied"}catch(e){btn.textContent="Copy blocked"}setTimeout(()=>render(),1200)}
+async function renderSaved(){
+  $("meta").textContent=saved.length+" saved pick"+(saved.length===1?"":"s");$("demo").classList.toggle("hide",!window.__DEMO__);
+  if(!saved.length){$("savedList").innerHTML='<div class="empty">Open any player and tap ☆ Save pick to track it here.</div>';return}
+  const out=[];
+  for(const s of saved){const d=await load(s.sp),p=d&&d.players.find(x=>x.id===s.id),st=d&&defs(s.sp,d).find(x=>x.k===s.k);
+    const r=p&&st?an(p,st,{win:10,mode:"line",line:s.line,side:s.side}):null;
+    out.push(`<div class="sv"><div><div style="font-weight:600">${esc(s.n)} <span style="color:var(--mut);font-weight:400">· ${esc(s.sp.toUpperCase())} · ${esc(s.l)}</span></div>
+      ${r?`<div class="num" style="font-size:20px;font-weight:700;color:var(--ac)">${ou(r)} <span style="font-size:14px;color:var(--mut)">avg L10 ${r.mean.toFixed(1)}${trendTag(r)}</span></div><div class="hr" style="margin-top:6px">${chipsH(r)}</div>`:'<div style="color:var(--mut)">No current data for this player.</div>'}</div>
+      <button class="x" data-rm="${esc(s.key)}" aria-label="Remove">✕</button></div>`)}
+  if(S.view==="saved")$("savedList").innerHTML=out.join("");
+}
+function save(){LS.set("pb2",S);shown=30;render()}
+
+$("tabs").onclick=e=>{const b=e.target.closest(".tab");if(!b)return;if(b.dataset.s==="saved")S.view="saved";else{S.view="board";S.sport=b.dataset.s;open=null}save()};
+["mode","side","win"].forEach(id=>$(id).onclick=e=>{const b=e.target.closest("button");if(b){S[id]=b.dataset.v;open=null;save()}});
+$("stats").onclick=e=>{const b=e.target.closest(".chip");if(b){S.stat[S.sport]=b.dataset.k;open=null;save()}};
+[["tgt","tgt"],["sort","sort"],["pos","pos"],["lg","lg"]].forEach(([id,k])=>$(id).onchange=e=>{S[k]=e.target.value;save()});
+$("act").onchange=e=>{S.act=e.target.checked;save()};
+let tm;[["line","line"],["q","q"]].forEach(([id,k])=>$(id).oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S[k]=e.target.value;save()},250)});
+$("more").onclick=()=>{shown+=30;render()};
+$("list").onclick=e=>{
+  const li=e.target.closest(".row");if(!li)return;const r=rowMap[li.dataset.id],a=e.target.closest("[data-act]");
+  if(a){if(a.dataset.act==="copy")return copy(pickTxt(r),a);const k=key(r);
+    saved=saved.some(s=>s.key===k)?saved.filter(s=>s.key!==k):[...saved,{key:k,sp:S.sport,id:r.p.id,n:r.p.n,k:r.st.k,l:r.st.l,line:r.line,side:r.side}];
+    LS.set("pb2saved",saved);return render()}
+  if(e.target.closest(".rb")){const k=key(r);open=open===k?null:k;render()}
+};
+$("locks").onclick=e=>{const b=e.target.closest(".lk");if(!b)return;const r=rowMap["L"+b.dataset.lk];
+  Object.assign(S,{mode:"line",line:String(r.line),side:"over",q:r.p.n,win:"10"});S.stat[S.sport]=r.st.k;open=key(r);LS.set("pb2",S);shown=30;
+  render().then(()=>$("ctlSec").scrollIntoView({behavior:"smooth"}))};
+$("lkPrev").onclick=()=>$("locks").scrollBy({left:-260,behavior:"smooth"});$("lkNext").onclick=()=>$("locks").scrollBy({left:260,behavior:"smooth"});
+document.addEventListener("keydown",e=>{if(e.target.closest("input,select"))return;if(e.key==="ArrowRight")$("lkNext").click();if(e.key==="ArrowLeft")$("lkPrev").click()});
+$("savedList").onclick=e=>{const b=e.target.closest("[data-rm]");if(!b)return;saved=saved.filter(s=>s.key!==b.dataset.rm);LS.set("pb2saved",saved);render()};
+$("copyAll").onclick=async e=>{const lines=[];for(const s of saved){const d=await load(s.sp),p=d&&d.players.find(x=>x.id===s.id),st=d&&defs(s.sp,d).find(x=>x.k===s.k);if(p&&st)lines.push(pickTxt(an(p,st,{win:10,mode:"line",line:s.line,side:s.side})))}
+  try{await navigator.clipboard.writeText(lines.join("\n"));e.target.textContent="Copied"}catch(err){e.target.textContent="Copy blocked"}setTimeout(()=>e.target.textContent="Copy all picks",1500)};
+if(window.__DEMO__){$("demo").classList.remove("hide");$("demo").textContent=window.__DEMO_NOTE__||""}
+render();
+}
+</script>
+</body>
+</html>
